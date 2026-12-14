@@ -1,0 +1,266 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Profil pengguna sistem ticketing HelpDesk IT beserta peran aksesnya.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "UID unik dari Firebase Authentication."
+        },
+        "name": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 100,
+          "description": "Nama lengkap pengguna."
+        },
+        "email": {
+          "type": "string",
+          "format": "email",
+          "minLength": 5,
+          "maxLength": 150,
+          "description": "Alamat email pengguna."
+        },
+        "department": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 100,
+          "description": "Divisi atau unit kerja pengguna."
+        },
+        "role": {
+          "type": "string",
+          "enum": ["admin", "helpdesk", "user"],
+          "description": "Peran akses pengguna dalam sistem."
+        },
+        "active": {
+          "type": "boolean",
+          "description": "Status aktif akun pengguna."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Waktu pembuatan profil akun."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Waktu pembaruan terakhir profil akun."
+        }
+      },
+      "required": ["uid", "name", "email", "department", "role", "active", "createdAt", "updatedAt"]
+    },
+    "Ticket": {
+      "title": "Ticket",
+      "description": "Laporan kendala IT yang dibuat oleh pengguna dan ditangani oleh Helpdesk.",
+      "type": "object",
+      "properties": {
+        "ticketNumber": {
+          "type": "string",
+          "minLength": 5,
+          "maxLength": 32,
+          "pattern": "^[A-Z0-9\\-]+$",
+          "description": "Nomor tiket unik yang mudah dibaca."
+        },
+        "title": {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 160,
+          "description": "Judul singkat permasalahan IT."
+        },
+        "category": {
+          "type": "string",
+          "enum": ["Hardware", "Software", "Network", "Account", "Other"],
+          "description": "Kategori permasalahan IT."
+        },
+        "priority": {
+          "type": "string",
+          "enum": ["Low", "Medium", "High", "Urgent"],
+          "description": "Tingkat prioritas penanganan tiket."
+        },
+        "description": {
+          "type": "string",
+          "minLength": 5,
+          "maxLength": 3000,
+          "description": "Deskripsi lengkap kronologi masalah."
+        },
+        "status": {
+          "type": "string",
+          "enum": ["Open", "In Progress", "Resolved", "Closed"],
+          "description": "Status siklus hidup tiket."
+        },
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "UID pengguna pembuat tiket."
+        },
+        "ownerName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 100,
+          "description": "Nama pelapor tiket."
+        },
+        "ownerDepartment": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 100,
+          "description": "Departemen pelapor tiket."
+        },
+        "assigneeId": {
+          "type": "string",
+          "maxLength": 128,
+          "description": "UID petugas Helpdesk yang menangani tiket (kosong/null jika belum diambil)."
+        },
+        "assigneeName": {
+          "type": "string",
+          "maxLength": 100,
+          "description": "Nama petugas Helpdesk yang menangani tiket."
+        },
+        "resolutionNote": {
+          "type": "string",
+          "maxLength": 2000,
+          "description": "Catatan penyelesaian dari petugas Helpdesk."
+        },
+        "responseCount": {
+          "type": "integer",
+          "description": "Jumlah tanggapan pada subkoleksi responses."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Waktu pembuatan tiket."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Waktu pembaruan terakhir tiket."
+        }
+      },
+      "required": [
+        "ticketNumber",
+        "title",
+        "category",
+        "priority",
+        "description",
+        "status",
+        "ownerId",
+        "ownerName",
+        "ownerDepartment",
+        "resolutionNote",
+        "responseCount",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "TicketResponse": {
+      "title": "TicketResponse",
+      "description": "Tanggapan atau komentar pada sebuah tiket.",
+      "type": "object",
+      "properties": {
+        "ticketId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "ID dokumen tiket induk."
+        },
+        "authorId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "UID pengirim tanggapan."
+        },
+        "authorName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 100,
+          "description": "Nama pengirim tanggapan."
+        },
+        "authorRole": {
+          "type": "string",
+          "enum": ["admin", "helpdesk", "user"],
+          "description": "Peran pengirim tanggapan."
+        },
+        "message": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 2000,
+          "description": "Isi tanggapan atau solusi."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Waktu tanggapan dikirim."
+        }
+      },
+      "required": ["ticketId", "authorId", "authorName", "authorRole", "message", "createdAt"]
+    },
+    "ActivityLog": {
+      "title": "ActivityLog",
+      "description": "Log aktivitas sistem untuk pemantauan oleh Admin.",
+      "type": "object",
+      "properties": {
+        "actorId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "UID aktor yang melakukan tindakan."
+        },
+        "actorName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 100,
+          "description": "Nama aktor."
+        },
+        "actorRole": {
+          "type": "string",
+          "enum": ["admin", "helpdesk", "user"],
+          "description": "Peran aktor."
+        },
+        "action": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 150,
+          "description": "Deskripsi tindakan."
+        },
+        "target": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "description": "Nomor tiket atau ID target tindakan."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Waktu pencatatan aktivitas."
+        }
+      },
+      "required": ["actorId", "actorName", "actorRole", "action", "target", "createdAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Profil dan role pengguna (admin, helpdesk, user)."
+    },
+    "/tickets/{ticketId}": {
+      "schema": { "$ref": "#/entities/Ticket" },
+      "description": "Koleksi utama tiket pengaduan IT."
+    },
+    "/tickets/{ticketId}/responses/{responseId}": {
+      "schema": { "$ref": "#/entities/TicketResponse" },
+      "description": "Subkoleksi riwayat tanggapan untuk masing-masing tiket."
+    },
+    "/activity_logs/{logId}": {
+      "schema": { "$ref": "#/entities/ActivityLog" },
+      "description": "Log aktivitas sistem yang dipantau oleh Admin."
+    }
+  }
+}

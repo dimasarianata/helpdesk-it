@@ -1,0 +1,6 @@
+{
+  "name": "HelpDesk IT Support System",
+  "description": "Prototype website sistem ticketing untuk pelaporan, penanganan, dan pemantauan masalah IT perusahaan.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

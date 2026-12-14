@@ -1,0 +1,302 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global Safety Net (Default-Deny)
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // ------------------------------------------------------------------
+    // Reusable Primitives & Helpers
+    // ------------------------------------------------------------------
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isOwner(uid) {
+      return isSignedIn() && request.auth.uid == uid;
+    }
+
+    function isBootstrapAdmin() {
+      return isSignedIn()
+        && request.auth.token.email_verified == true
+        && request.auth.token.email == 'dimasarianto200605@gmail.com';
+    }
+
+    function userDocExists(uid) {
+      return exists(/databases/$(database)/documents/users/$(uid));
+    }
+
+    function getUserDoc(uid) {
+      return get(/databases/$(database)/documents/users/$(uid)).data;
+    }
+
+    function isActiveUser() {
+      return isSignedIn() && (
+        (userDocExists(request.auth.uid) && getUserDoc(request.auth.uid).active == true)
+        || isBootstrapAdmin()
+      );
+    }
+
+    function currentUserRole() {
+      return userDocExists(request.auth.uid)
+        ? getUserDoc(request.auth.uid).role
+        : (isBootstrapAdmin() ? 'admin' : 'user');
+    }
+
+    function isAdmin() {
+      return isSignedIn() && (
+        isBootstrapAdmin() ||
+        (userDocExists(request.auth.uid)
+          && getUserDoc(request.auth.uid).active == true
+          && getUserDoc(request.auth.uid).role == 'admin')
+      );
+    }
+
+    function isHelpdesk() {
+      return isSignedIn()
+        && userDocExists(request.auth.uid)
+        && getUserDoc(request.auth.uid).active == true
+        && getUserDoc(request.auth.uid).role == 'helpdesk';
+    }
+
+    function isStaff() {
+      return isAdmin() || isHelpdesk();
+    }
+
+    function isValidRole(role) {
+      return role in ['admin', 'helpdesk', 'user'];
+    }
+
+    function isValidCategory(category) {
+      return category in ['Hardware', 'Software', 'Network', 'Account', 'Other'];
+    }
+
+    function isValidPriority(priority) {
+      return priority in ['Low', 'Medium', 'High', 'Urgent'];
+    }
+
+    function isValidStatus(status) {
+      return status in ['Open', 'In Progress', 'Resolved', 'Closed'];
+    }
+
+    // ------------------------------------------------------------------
+    // Validation Blueprints
+    // ------------------------------------------------------------------
+    function isValidUserProfile(data) {
+      return data.keys().hasAll(['uid', 'name', 'email', 'department', 'role', 'active', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['uid', 'name', 'email', 'department', 'role', 'active', 'createdAt', 'updatedAt'])
+        && isValidId(data.uid)
+        && data.name is string && data.name.size() >= 2 && data.name.size() <= 100
+        && data.email is string && data.email.size() >= 5 && data.email.size() <= 150
+        && data.department is string && data.department.size() >= 2 && data.department.size() <= 100
+        && isValidRole(data.role)
+        && data.active is bool
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidTicket(data) {
+      return data.keys().hasAll([
+          'ticketNumber', 'title', 'category', 'priority', 'description',
+          'status', 'ownerId', 'ownerName', 'ownerDepartment',
+          'assigneeId', 'assigneeName', 'resolutionNote', 'responseCount',
+          'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'ticketNumber', 'title', 'category', 'priority', 'description',
+          'status', 'ownerId', 'ownerName', 'ownerDepartment',
+          'assigneeId', 'assigneeName', 'resolutionNote', 'responseCount',
+          'createdAt', 'updatedAt'
+        ])
+        && data.ticketNumber is string && data.ticketNumber.size() >= 5 && data.ticketNumber.size() <= 32
+        && data.ticketNumber.matches('^[A-Z0-9\\-]+$')
+        && data.title is string && data.title.size() >= 3 && data.title.size() <= 160
+        && isValidCategory(data.category)
+        && isValidPriority(data.priority)
+        && data.description is string && data.description.size() >= 5 && data.description.size() <= 3000
+        && isValidStatus(data.status)
+        && isValidId(data.ownerId)
+        && data.ownerName is string && data.ownerName.size() >= 1 && data.ownerName.size() <= 100
+        && data.ownerDepartment is string && data.ownerDepartment.size() >= 1 && data.ownerDepartment.size() <= 100
+        && (data.assigneeId == null || isValidId(data.assigneeId))
+        && (data.assigneeName == null || (data.assigneeName is string && data.assigneeName.size() >= 1 && data.assigneeName.size() <= 100))
+        && data.resolutionNote is string && data.resolutionNote.size() <= 2000
+        && data.responseCount is int && data.responseCount >= 0
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidTicketResponse(data, ticketId) {
+      return data.keys().hasAll(['ticketId', 'authorId', 'authorName', 'authorRole', 'message', 'createdAt'])
+        && data.keys().hasOnly(['ticketId', 'authorId', 'authorName', 'authorRole', 'message', 'createdAt'])
+        && data.ticketId == ticketId
+        && isValidId(data.authorId)
+        && data.authorName is string && data.authorName.size() >= 1 && data.authorName.size() <= 100
+        && isValidRole(data.authorRole)
+        && data.message is string && data.message.size() >= 1 && data.message.size() <= 2000
+        && data.createdAt is timestamp;
+    }
+
+    function isValidActivityLog(data) {
+      return data.keys().hasAll(['actorId', 'actorName', 'actorRole', 'action', 'target', 'createdAt'])
+        && data.keys().hasOnly(['actorId', 'actorName', 'actorRole', 'action', 'target', 'createdAt'])
+        && isValidId(data.actorId)
+        && data.actorName is string && data.actorName.size() >= 1 && data.actorName.size() <= 100
+        && isValidRole(data.actorRole)
+        && data.action is string && data.action.size() >= 1 && data.action.size() <= 150
+        && data.target is string && data.target.size() >= 1 && data.target.size() <= 128
+        && data.createdAt is timestamp;
+    }
+
+    // ------------------------------------------------------------------
+    // Collection: /users/{userId}
+    // ------------------------------------------------------------------
+    match /users/{userId} {
+      allow get: if isSignedIn() && isValidId(userId) && (isOwner(userId) || isAdmin());
+      allow list: if isAdmin();
+
+      allow create: if isSignedIn()
+        && isValidId(userId)
+        && isValidUserProfile(incoming())
+        && incoming().uid == userId
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && (
+          (isOwner(userId) && incoming().active == true && (incoming().role == 'user' || (isBootstrapAdmin() && incoming().role == 'admin')))
+          || isAdmin()
+        );
+
+      allow update: if isSignedIn()
+        && isValidId(userId)
+        && isValidUserProfile(incoming())
+        && incoming().uid == existing().uid
+        && incoming().email == existing().email
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          (isOwner(userId)
+            && ((incoming().role == existing().role) || (isBootstrapAdmin() && incoming().role == 'admin'))
+            && incoming().active == existing().active
+            && incoming().diff(existing()).affectedKeys().hasOnly(['name', 'department', 'role', 'updatedAt']))
+          ||
+          (isAdmin()
+            && !isOwner(userId)
+            && incoming().diff(existing()).affectedKeys().hasOnly(['name', 'department', 'role', 'active', 'updatedAt']))
+        );
+
+      allow delete: if isAdmin() && isValidId(userId) && !isOwner(userId);
+    }
+
+    // ------------------------------------------------------------------
+    // Collection: /tickets/{ticketId}
+    // ------------------------------------------------------------------
+    match /tickets/{ticketId} {
+      allow get: if isActiveUser() && isValidId(ticketId) && (existing().ownerId == request.auth.uid || isStaff());
+      allow list: if isActiveUser() && (existing().ownerId == request.auth.uid || isStaff());
+
+      allow create: if isActiveUser()
+        && isValidId(ticketId)
+        && isValidTicket(incoming())
+        && incoming().ownerId == request.auth.uid
+        && incoming().status == 'Open'
+        && incoming().assigneeId == null
+        && incoming().assigneeName == null
+        && incoming().resolutionNote == ''
+        && incoming().responseCount == 0
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+
+      allow update: if isActiveUser()
+        && isValidId(ticketId)
+        && isValidTicket(incoming())
+        && incoming().ownerId == existing().ownerId
+        && incoming().ticketNumber == existing().ticketNumber
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          isAdmin()
+          ||
+          (isHelpdesk()
+            && existing().status != 'Closed'
+            && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'assigneeId', 'assigneeName', 'resolutionNote', 'responseCount', 'updatedAt']))
+          ||
+          (existing().ownerId == request.auth.uid
+            && existing().status != 'Closed'
+            && incoming().status == existing().status
+            && incoming().assigneeId == existing().assigneeId
+            && incoming().assigneeName == existing().assigneeName
+            && incoming().resolutionNote == existing().resolutionNote
+            && incoming().diff(existing()).affectedKeys().hasOnly(['responseCount', 'updatedAt']))
+        );
+
+      allow delete: if isAdmin() && isValidId(ticketId);
+
+      // Subcollection: /tickets/{ticketId}/responses/{responseId}
+      match /responses/{responseId} {
+        function parentTicket() {
+          return get(/databases/$(database)/documents/tickets/$(ticketId)).data;
+        }
+
+        function parentTicketExists() {
+          return exists(/databases/$(database)/documents/tickets/$(ticketId));
+        }
+
+        allow get: if isActiveUser()
+          && isValidId(ticketId)
+          && isValidId(responseId)
+          && parentTicketExists()
+          && (parentTicket().ownerId == request.auth.uid || isStaff());
+
+        allow list: if isActiveUser()
+          && isValidId(ticketId)
+          && parentTicketExists()
+          && (parentTicket().ownerId == request.auth.uid || isStaff());
+
+        allow create: if isActiveUser()
+          && isValidId(ticketId)
+          && isValidId(responseId)
+          && parentTicketExists()
+          && parentTicket().status != 'Closed'
+          && (parentTicket().ownerId == request.auth.uid || isStaff())
+          && isValidTicketResponse(incoming(), ticketId)
+          && incoming().authorId == request.auth.uid
+          && incoming().authorRole == currentUserRole()
+          && incoming().createdAt == request.time;
+
+        allow update, delete: if false;
+      }
+    }
+
+    // ------------------------------------------------------------------
+    // Collection: /activity_logs/{logId}
+    // ------------------------------------------------------------------
+    match /activity_logs/{logId} {
+      allow get: if isAdmin() && isValidId(logId);
+      allow list: if isAdmin();
+
+      allow create: if isActiveUser()
+        && isValidId(logId)
+        && isValidActivityLog(incoming())
+        && incoming().actorId == request.auth.uid
+        && incoming().actorRole == currentUserRole()
+        && incoming().createdAt == request.time;
+
+      allow update, delete: if false;
+    }
+  }
+}
